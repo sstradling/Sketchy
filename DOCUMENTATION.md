@@ -273,7 +273,7 @@ func widthStops(_ stops: [(CGFloat, CGFloat)]) -> Self
 func widthStops(_ stops: [WidthStop]) -> Self
 ```
 
-`RoughText` has the same `.widthStops` methods. A closed glyph keeps the stops and blends the join back to the width at the start.
+`RoughText` has the same `.brushProfile(_:)` and `.widthStops` methods. `.brushProfile` replaces the brush set so far, including `.brushTip`, `.strokeCap`, `.strokeJoin`, and a previous `.widthStops`, so set the profile first. A later `.widthStops` replaces only the thickness profile and keeps the tip, cap, and join. A closed glyph keeps that profile and blends the join back to the width at the start. Without `.brushProfile`, the brush stays `BrushProfile.default` and the drawing is unchanged. A sticker sheet behind the glyphs is paper, not a brush stroke. The profile strokes the outlines on top of that sheet.
 
 ### Sticker Backing
 
@@ -1064,9 +1064,13 @@ Width stops do not layer on that noise. `.widthStops` replaces `.variable` and t
 | `taperEnd` | 0 | 0...1 | Fraction of the stroke that thins to a point at the end |
 | `pressure` | `[]` | multipliers | Same interpolation as `ThicknessProfile.pressure`, then multiplied by the noisy body |
 | `seed` | 1 | any `UInt64` | Repeats the same wobble |
-| `frequency` | 3 | at least 0.5 | Noise cycles from the start of the stroke to the end |
+| `frequency` | 3 | at least 0.5 | Cycles along one subpath. Used when `wavelength` is nil |
+| `wavelength` | 240 on `.marker`, nil on `VariableStrokeWidth` | at least 8 points, or nil | Points per noise cycle. Replaces `frequency` using the subpath length, so a short glyph contour does not pack in as many swings as a long stroke |
+| `maxSlew` | 0.015 on `.marker`, `.infinity` on `VariableStrokeWidth` | at least 0, or `.infinity` | Maximum change in the width multiplier per point of arc length, applied to the noisy body after the brush tip. The taper is applied after this limit, so the ends can still reach a point. `.infinity` does not smooth neighboring samples |
 
-When `minimum` and `maximum` are both set and `variation` is `0`, the noise uses the whole span. When `variation` is also set, it is the fraction of that span used around the midpoint. A taper may fall below `minimum`, down to 0. The multiplier never exceeds `maximum`. Without a taper, every sample stays inside `[minimum, maximum]`.
+When `minimum` and `maximum` are both set and `variation` is `0`, the noise uses the whole span. When `variation` is also set, it is the fraction of that span used around the midpoint. A taper may fall below `minimum`, down to 0. The multiplier never exceeds `maximum`. Without a taper, every sample stays inside `[minimum, maximum]`. Both bounds are clamped to at least 0, and `maximum` is never below `minimum`.
+
+`BrushProfile.marker` sets `wavelength` to 240 and `maxSlew` to 0.015. A direct `VariableStrokeWidth` leaves `wavelength` nil and `maxSlew` infinite, which is the earlier per-contour noise. Pass `wavelength: nil` and `maxSlew: .infinity` to `marker` for that same unsmoothed look. Each glyph contour is one subpath (a move, then its curves), drawn twice for the rough pass. `frequency` restarts on each of those subpaths. `wavelength` measures the cycle in points instead, and `maxSlew` stops the flat tip from jumping between samples a few points apart.
 
 ```swift
 RoughView()
@@ -1082,6 +1086,16 @@ RoughView()
     ))
     .seed(127)
     .draw(Line(from: Point(x: 24, y: 100), to: Point(x: 168, y: 92)))
+```
+
+`RoughText` uses the same call on glyph outlines:
+
+```swift
+RoughText("SlapDuck", font: .systemFont(ofSize: 64, weight: .black))
+    .stroke(.black)
+    .strokeWidth(12)
+    .seed(19)
+    .brushProfile(.marker(variation: 0.8, minimum: 0.3, maximum: 1.5, seed: 19))
 ```
 
 ### Opacity along a stroke
@@ -1807,7 +1821,7 @@ Engine.shared.clearCaches()
 
 **Causes & Solutions:**
 1. The width at the join is the width at the start of the loop. A taper that reaches 0 there pinches the ring. Use `.variable` or `.widthStops` whose start width is the width you want at the join.
-2. `.brushProfile(...)` was called after `.widthStops` and replaced the stops. Set the brush first.
+2. `.brushProfile(...)` was called after `.widthStops` and replaced the stops. Set the brush first. `RoughText` uses the same order.
 3. `.brushProfile(.crayon)` does not use thickness profiles. Crayon width is `strokeWidth` plus `widthVariation`.
 4. The numbers in `.widthStops` are points. A non-empty list ignores `strokeWidth`.
 

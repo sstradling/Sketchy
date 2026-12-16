@@ -436,6 +436,17 @@ struct StrokeToFillConverter {
             )
         }
     }
+
+    /// Length of the sampled polyline. Wavelength and slew use this, not the
+    /// normalized `t`, so a short contour stays spatially slow.
+    private static func sampledLength(_ samples: [PathSample]) -> CGFloat {
+        guard samples.count > 1 else { return 0 }
+        var length: CGFloat = 0
+        for index in 1..<samples.count {
+            length += distanceFast(samples[index - 1].point, samples[index].point)
+        }
+        return length
+    }
     
     /// Computes the initial tangent direction starting from a specific index.
     /// Optimized version that doesn't need to search from the beginning.
@@ -483,11 +494,15 @@ struct StrokeToFillConverter {
         
         // A closed contour keeps the profile. The width at the end is blended
         // back to the width at the start, so the two sides of the join meet.
-        func halfWidth(at t: CGFloat, tangent: CGFloat) -> CGFloat {
+        // Wavelength uses this subpath's length, so a short glyph contour does
+        // not pack a full set of frequency cycles into a few points.
+        let arcLength = sampledLength(samples)
+        func rawHalf(at t: CGFloat, tangent: CGFloat) -> CGFloat {
             let localWidth = profile.thicknessProfile.width(
                 at: t,
                 strokeWidth: baseWidth,
-                closed: isClosed
+                closed: isClosed,
+                arcLength: arcLength
             )
             let effectiveWidth = profile.tip.effectiveWidth(
                 baseWidth: localWidth,
@@ -496,8 +511,39 @@ struct StrokeToFillConverter {
             return max(0, effectiveWidth) / 2
         }
 
-        func offset(_ sample: PathSample, tangent: CGFloat, sign: CGFloat) -> CGPoint {
-            let half = halfWidth(at: sample.t, tangent: tangent)
+        var halves = samples.map { rawHalf(at: $0.t, tangent: $0.tangentAngle) }
+        if case .variable(let variable) = profile.thicknessProfile, variable.maxSlew.isFinite {
+            // Slew the noisy body and the tip. The taper is applied afterwards
+            // so a short stroke can still come to a point inside the rate limit.
+            let body = samples.map { sample -> CGFloat in
+                let multiplier = variable.multiplierWithoutTaper(at: sample.t, arcLength: arcLength)
+                let join = variable.multiplierWithoutTaper(at: 0, arcLength: arcLength)
+                let blended = isClosed
+                    ? seamBlend(value: multiplier, toward: join, t: sample.t, window: 0.06)
+                    : multiplier
+                let effectiveWidth = profile.tip.effectiveWidth(
+                    baseWidth: blended * baseWidth,
+                    strokeAngle: sample.tangentAngle
+                )
+                return max(0, effectiveWidth) / 2
+            }
+            let slewed = WidthSlew.limit(
+                body,
+                points: samples.map(\.point),
+                closed: isClosed,
+                maxDeltaPerPoint: variable.maxSlew * baseWidth / 2
+            )
+            halves = zip(samples, slewed).map { sample, half in
+                half * variable.taperFactor(at: sample.t)
+            }
+            if isClosed, let join = halves.first {
+                halves = zip(samples, halves).map { sample, half in
+                    seamBlend(value: half, toward: join, t: sample.t, window: 0.06)
+                }
+            }
+        }
+
+        func offset(_ sample: PathSample, tangent: CGFloat, half: CGFloat, sign: CGFloat) -> CGPoint {
             let normal = tangent + .pi / 2
             return CGPoint(
                 x: sample.point.x + cos(normal) * half * sign,
@@ -505,16 +551,24 @@ struct StrokeToFillConverter {
             )
         }
         
-        for sample in samples {
-            leftSteps.append(.line(offset(sample, tangent: sample.tangentAngle, sign: 1)))
-            rightSteps.append(.line(offset(sample, tangent: sample.tangentAngle, sign: -1)))
+        let slewSamples = {
+            if case .variable(let variable) = profile.thicknessProfile {
+                return variable.maxSlew.isFinite
+            }
+            return false
+        }()
+        for (index, sample) in samples.enumerated() {
+            let half = halves[index]
+            leftSteps.append(.line(offset(sample, tangent: sample.tangentAngle, half: half, sign: 1)))
+            rightSteps.append(.line(offset(sample, tangent: sample.tangentAngle, half: half, sign: -1)))
             if let outgoing = sample.outgoingTangent {
+                let outgoingHalf = slewSamples ? half : rawHalf(at: sample.t, tangent: outgoing)
                 StrokeJoinGeometry.appendCorner(
                     vertex: sample.point,
                     incomingTangent: sample.tangentAngle,
                     outgoingTangent: outgoing,
-                    incomingHalf: halfWidth(at: sample.t, tangent: sample.tangentAngle),
-                    outgoingHalf: halfWidth(at: sample.t, tangent: outgoing),
+                    incomingHalf: half,
+                    outgoingHalf: outgoingHalf,
                     join: profile.join,
                     miterLimit: miterLimit,
                     left: &leftSteps,

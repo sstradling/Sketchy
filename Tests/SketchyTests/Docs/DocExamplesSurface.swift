@@ -283,7 +283,7 @@ extension DocExampleCatalog {
             "variable-marker",
             section: "Brushes",
             title: "Variable marker",
-            description: "Width swells between a minimum and maximum and thins at both ends. The marker seed repeats that wobble. The default marker stays an even width.",
+            description: "Width swells between a minimum and maximum and thins at both ends. The marker seed repeats that wobble. Wavelength and a slew limit keep a short contour from packing the swell into blobs. The default marker stays an even width.",
             snippet: """
             RoughView()
                 .stroke(\(coral.snippet))

@@ -421,7 +421,7 @@ RoughView()
 | `.crayon` | Continuous wax with grit on top |
 | `.watercolor` | Lighter wash with a broken darker rim |
 
-`.marker(variation:minimum:maximum:taperStart:taperEnd:pressure:seed:)` is that same marker with width that changes along an open stroke. `variation` of `0.35` keeps the body in `[0.65, 1.35]` times `strokeWidth`. `minimum` and `maximum` replace that range. They are multipliers, not points. `seed` repeats the wobble. `pressure` uses the same curve as `ThicknessProfile.pressure`. Taper may thin the ends to a point. The default `marker()` call is the even marker above.
+`.marker(variation:minimum:maximum:taperStart:taperEnd:pressure:seed:frequency:wavelength:maxSlew:)` is that same marker with width that changes along a stroke. `variation` of `0.35` keeps the body in `[0.65, 1.35]` times `strokeWidth`. `minimum` and `maximum` replace that range and are clamped to at least 0. They are multipliers, not points. `seed` repeats the wobble. `pressure` uses the same curve as `ThicknessProfile.pressure`. Taper may thin the ends to a point. `wavelength` defaults to 240 points per noise cycle, so a short glyph contour does not pack in the same number of swings as a long stroke. `maxSlew` defaults to `0.015`, the most the noisy width multiplier may change per point of travel. The taper is applied after that limit, so the ends can still reach a point. `frequency` (default 3) is the per-contour cycle count used when `wavelength` is nil. Pass `wavelength: nil` and `maxSlew: .infinity` for that unsmoothed per-contour noise. The default `marker()` call is the even marker above.
 
 ```swift
 RoughView()
@@ -435,6 +435,18 @@ RoughView()
 `.thicknessProfile(.naturalPen)` tapers a stroke. On a closed contour the end blends back to the width at the start, so the join does not step.
 
 `.widthStops([(0, 4), (0.1, 8), (0.9, 8), (1, 4)])` sets those widths in points: 4pt at the start, 8pt from 10% to 90% of the length, then 4pt. `strokeWidth` does not scale a non-empty list. `.custom([0.5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.5])` with `strokeWidth` 8 is the same curve, as evenly spaced multipliers. Stops replace a `.variable` wobble. The marker's flat tip still changes width with direction. A closed ring keeps the stops, and a crayon brush scales its wax by the same profile.
+
+`RoughText` takes the same `.brushProfile` and `.widthStops`. Set the profile first. A later `.widthStops` keeps the tip, cap, and join, and replaces only the thickness. Leaving the profile off keeps `BrushProfile.default`, so an existing text drawing stays the same. The profile strokes the glyph outlines. A sticker sheet behind those glyphs stays paper.
+
+```swift
+RoughText("SlapDuck", font: .systemFont(ofSize: 64, weight: .black))
+    .stroke(Color(red: 0.12, green: 0.14, blue: 0.18))
+    .strokeWidth(12)
+    .fill(Color(red: 0.95, green: 0.62, blue: 0.15))
+    .fillStyle(.solid)
+    .seed(19)
+    .brushProfile(.marker(variation: 0.8, minimum: 0.3, maximum: 1.5, seed: 19))
+```
 
 ![Width stops](docs/images/brushes/width-stops.png)
 
