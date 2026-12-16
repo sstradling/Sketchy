@@ -273,7 +273,7 @@ func widthStops(_ stops: [(CGFloat, CGFloat)]) -> Self
 func widthStops(_ stops: [WidthStop]) -> Self
 ```
 
-`RoughText` has the same `.widthStops` methods. A closed glyph keeps the stops and blends the join back to the width at the start.
+`RoughText` has the same `.brushProfile(_:)` and `.widthStops` methods. `.brushProfile` replaces the brush set so far, including `.brushTip`, `.strokeCap`, `.strokeJoin`, and a previous `.widthStops`, so set the profile first. A later `.widthStops` replaces only the thickness profile and keeps the tip, cap, and join. A closed glyph keeps that profile and blends the join back to the width at the start. Without `.brushProfile`, the brush stays `BrushProfile.default` and the drawing is unchanged. A sticker sheet behind the glyphs is paper, not a brush stroke. The profile strokes the outlines on top of that sheet.
 
 ### Sticker Backing
 
@@ -1084,6 +1084,16 @@ RoughView()
     .draw(Line(from: Point(x: 24, y: 100), to: Point(x: 168, y: 92)))
 ```
 
+`RoughText` uses the same call on glyph outlines:
+
+```swift
+RoughText("SlapDuck", font: .systemFont(ofSize: 64, weight: .black))
+    .stroke(.black)
+    .strokeWidth(12)
+    .seed(19)
+    .brushProfile(.marker(variation: 0.8, minimum: 0.3, maximum: 1.5, seed: 19))
+```
+
 ### Opacity along a stroke
 
 `BrushProfile.opacityProfile` multiplies `strokeOpacity`. `.uniform` is 1, so existing strokes are unchanged. Set it with `.opacityProfile(_:)`.
@@ -1807,7 +1817,7 @@ Engine.shared.clearCaches()
 
 **Causes & Solutions:**
 1. The width at the join is the width at the start of the loop. A taper that reaches 0 there pinches the ring. Use `.variable` or `.widthStops` whose start width is the width you want at the join.
-2. `.brushProfile(...)` was called after `.widthStops` and replaced the stops. Set the brush first.
+2. `.brushProfile(...)` was called after `.widthStops` and replaced the stops. Set the brush first. `RoughText` uses the same order.
 3. `.brushProfile(.crayon)` does not use thickness profiles. Crayon width is `strokeWidth` plus `widthVariation`.
 4. The numbers in `.widthStops` are points. A non-empty list ignores `strokeWidth`.
 

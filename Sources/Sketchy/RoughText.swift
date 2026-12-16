@@ -44,8 +44,11 @@ public struct RoughText: View {
     /// The underlying RoughView used for rendering.
     private var roughView: RoughView
 
-    /// Drawing options, including a width-stop profile set on this text.
+    /// Drawing options, including a brush profile or width stops set on this text.
     var options: Options { roughView.options }
+
+    /// Glyph outlines this view draws. Tests build render commands from these.
+    var drawables: [Drawable] { roughView.drawables }
     
     /// The typographic size of the text (matching SwiftUI.Text dimensions).
     private let textSize: CGSize
@@ -280,6 +283,27 @@ public extension RoughText {
     /// - Returns: A view with the brush tip applied.
     func brushTip(_ tip: BrushTip) -> Self {
         RoughText(roughView: roughView.brushTip(tip), textSize: textSize)
+    }
+
+    /// Set the complete brush profile for glyph outline strokes.
+    ///
+    /// Same semantics as `RoughView.brushProfile(_:)`: the profile supplies the
+    /// tip, thickness, cap, join, crayon, opacity, and watercolor settings, and
+    /// it is applied to every glyph outline stroke. `.marker(variation:...)`
+    /// gives the variable-width marker. A closed glyph contour keeps the
+    /// thickness profile and blends the join back to the width at the start.
+    ///
+    /// The profile replaces all brush state set so far, including
+    /// `.brushTip`, `.strokeCap`, `.strokeJoin`, and `.widthStops`, so call it
+    /// first. A later `.widthStops` replaces only the thickness profile and
+    /// keeps the rest. Without a call, the brush is `BrushProfile.default` and
+    /// the drawing is unchanged. A sticker sheet behind the glyphs stays as it
+    /// is; the profile strokes the outlines on top of that paper.
+    ///
+    /// - Parameter profile: The brush profile to use.
+    /// - Returns: The text view with the updated brush profile.
+    func brushProfile(_ profile: BrushProfile) -> Self {
+        RoughText(roughView: roughView.brushProfile(profile), textSize: textSize)
     }
 
     /// Set absolute stroke widths at positions along an open stroke.

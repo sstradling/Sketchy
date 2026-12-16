@@ -436,6 +436,18 @@ RoughView()
 
 `.widthStops([(0, 4), (0.1, 8), (0.9, 8), (1, 4)])` sets those widths in points: 4pt at the start, 8pt from 10% to 90% of the length, then 4pt. `strokeWidth` does not scale a non-empty list. `.custom([0.5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.5])` with `strokeWidth` 8 is the same curve, as evenly spaced multipliers. Stops replace a `.variable` wobble. The marker's flat tip still changes width with direction. A closed ring keeps the stops, and a crayon brush scales its wax by the same profile.
 
+`RoughText` takes the same `.brushProfile` and `.widthStops`. Set the profile first. A later `.widthStops` keeps the tip, cap, and join, and replaces only the thickness. Leaving the profile off keeps `BrushProfile.default`, so an existing text drawing stays the same. The profile strokes the glyph outlines. A sticker sheet behind those glyphs stays paper.
+
+```swift
+RoughText("SlapDuck", font: .systemFont(ofSize: 64, weight: .black))
+    .stroke(Color(red: 0.12, green: 0.14, blue: 0.18))
+    .strokeWidth(12)
+    .fill(Color(red: 0.95, green: 0.62, blue: 0.15))
+    .fillStyle(.solid)
+    .seed(19)
+    .brushProfile(.marker(variation: 0.8, minimum: 0.3, maximum: 1.5, seed: 19))
+```
+
 ![Width stops](docs/images/brushes/width-stops.png)
 
 ```swift
