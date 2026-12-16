@@ -158,12 +158,167 @@ final class MarkerVariableWidthTests: XCTestCase {
         )
     }
 
+    func testMinimumAndMaximumClampToANonNegativeRange() {
+        let reversed = VariableStrokeWidth(minimum: -2, maximum: 1.4, seed: 2)
+        XCTAssertEqual(reversed.minimum, 0, accuracy: 0.0001)
+        XCTAssertEqual(reversed.maximum, 1.4, accuracy: 0.0001)
+        assertWithin(samples(of: reversed), minimum: 0, maximum: 1.4)
+
+        let bothNegative = VariableStrokeWidth(minimum: -4, maximum: -1, seed: 2)
+        XCTAssertEqual(bothNegative.minimum, 0, accuracy: 0.0001)
+        XCTAssertEqual(bothNegative.maximum, 0, accuracy: 0.0001)
+        XCTAssertEqual(bothNegative.multiplier(at: 0.4), 0, accuracy: 0.0001)
+    }
+
+    func testMarkerDefaultsUseWavelengthAndSlew() {
+        guard case .variable(let width) = BrushProfile.marker(variation: 0.4, seed: 6).thicknessProfile else {
+            return XCTFail("variation should store a variable profile")
+        }
+        XCTAssertEqual(width.wavelength, VariableStrokeWidth.defaultWavelength)
+        XCTAssertEqual(width.maxSlew, VariableStrokeWidth.defaultMaxSlew)
+        XCTAssertEqual(width.frequency, 3, accuracy: 0.0001)
+
+        guard case .variable(let previous) = BrushProfile.marker(
+            variation: 0.4,
+            seed: 6,
+            frequency: 3,
+            wavelength: nil,
+            maxSlew: .infinity
+        ).thicknessProfile else {
+            return XCTFail("an explicit unlimited marker should still be variable")
+        }
+        XCTAssertNil(previous.wavelength)
+        XCTAssertTrue(previous.maxSlew.isInfinite)
+        XCTAssertEqual(previous.multiplier(at: 0.35), width.multiplier(at: 0.35), accuracy: 0.0001)
+    }
+
+    func testWavelengthKeepsAShortContourQuieterThanPerContourFrequency() {
+        let length: CGFloat = 36
+        let limited = VariableStrokeWidth(
+            variation: 1,
+            minimum: 0.25,
+            maximum: 1.6,
+            seed: 4,
+            wavelength: VariableStrokeWidth.defaultWavelength,
+            maxSlew: VariableStrokeWidth.defaultMaxSlew
+        )
+        let packed = VariableStrokeWidth(
+            variation: 1,
+            minimum: 0.25,
+            maximum: 1.6,
+            seed: 4,
+            frequency: 3,
+            wavelength: nil,
+            maxSlew: .infinity
+        )
+        XCTAssertLessThan(span(of: limited, arcLength: length), span(of: packed, arcLength: length) * 0.55)
+        assertWithin(arcSamples(of: limited, arcLength: length), minimum: limited.minimum, maximum: limited.maximum)
+        assertWithin(arcSamples(of: packed, arcLength: length), minimum: packed.minimum, maximum: packed.maximum)
+    }
+
+    func testSlewLimitStillLetsATaperReachAPoint() {
+        let profile = BrushProfile.marker(
+            variation: 1,
+            minimum: 0.25,
+            maximum: 1.45,
+            taperStart: 0.12,
+            taperEnd: 0.16,
+            seed: 19
+        )
+        let path = StrokeToFillConverter.convert(
+            operations: [
+                Move(data: [24, 100]),
+                LineTo(data: [168, 100])
+            ],
+            baseWidth: 18,
+            profile: profile
+        )
+        let drawn = points(in: path)
+        let end = drawn.filter { $0.x > 164 }
+        let middle = drawn.filter { $0.x > 80 && $0.x < 110 }
+        XCTAssertFalse(end.isEmpty)
+        XCTAssertFalse(middle.isEmpty)
+        let endSpread = (end.map(\.y).max() ?? 0) - (end.map(\.y).min() ?? 0)
+        let middleSpread = (middle.map(\.y).max() ?? 0) - (middle.map(\.y).min() ?? 0)
+        XCTAssertLessThan(endSpread, 2)
+        XCTAssertGreaterThan(middleSpread, 8)
+    }
+
+    func testSlewLimitStopsANeighboringSampleFromJumping() {
+        let points = (0..<5).map { CGPoint(x: CGFloat($0) * 10, y: 0) }
+        let spike: [CGFloat] = [2, 2, 14, 14, 2]
+        let limited = WidthSlew.limit(spike, points: points, closed: false, maxDeltaPerPoint: 0.3)
+        XCTAssertEqual(WidthSlew.limit(spike, points: points, closed: false, maxDeltaPerPoint: .infinity), spike)
+        for index in 1..<limited.count {
+            XCTAssertLessThanOrEqual(abs(limited[index] - limited[index - 1]), 0.3 * 10 + 0.0001)
+        }
+        XCTAssertLessThan(limited.max() ?? 0, spike.max() ?? 0)
+    }
+
+    func testUnlimitedVariableOutlineMatchesTheUnsmoothedProfile() {
+        let unlimited = BrushProfile.marker(
+            variation: 0.45,
+            seed: 21,
+            frequency: 3,
+            wavelength: nil,
+            maxSlew: .infinity
+        )
+        let again = BrushProfile.marker(
+            variation: 0.45,
+            seed: 21,
+            frequency: 3,
+            wavelength: nil,
+            maxSlew: .infinity
+        )
+        XCTAssertEqual(points(in: outline(profile: unlimited)), points(in: outline(profile: again)))
+
+        let limited = BrushProfile.marker(variation: 0.45, seed: 21)
+        let short = StrokeToFillConverter.convert(
+            operations: square(side: 28),
+            baseWidth: 8,
+            profile: limited
+        )
+        let packed = StrokeToFillConverter.convert(
+            operations: square(side: 28),
+            baseWidth: 8,
+            profile: BrushProfile.marker(
+                variation: 0.45,
+                seed: 21,
+                frequency: 3,
+                wavelength: nil,
+                maxSlew: .infinity
+            )
+        )
+        XCTAssertNotEqual(points(in: short), points(in: packed))
+    }
+
     func testOptionsCacheHashIncludesTheVariableMarker() {
         var uniform = Options()
         uniform.brushProfile = .marker
         var varied = Options()
         varied.brushProfile = .marker(variation: 0.3, seed: 2)
         XCTAssertNotEqual(uniform.cacheHash, varied.cacheHash)
+    }
+
+    private func arcSamples(of width: VariableStrokeWidth, arcLength: CGFloat, count: Int = 32) -> [CGFloat] {
+        (0..<count).map { index in
+            width.multiplier(at: CGFloat(index) / CGFloat(count - 1), arcLength: arcLength)
+        }
+    }
+
+    private func span(of width: VariableStrokeWidth, arcLength: CGFloat) -> CGFloat {
+        let values = arcSamples(of: width, arcLength: arcLength)
+        return (values.max() ?? 0) - (values.min() ?? 0)
+    }
+
+    private func square(side: CGFloat) -> [Sketchy.Operation] {
+        [
+            Move(data: [10, 10]),
+            LineTo(data: [10 + Float(side), 10]),
+            LineTo(data: [10 + Float(side), 10 + Float(side)]),
+            LineTo(data: [10, 10 + Float(side)]),
+            Close()
+        ]
     }
 
     private func samples(of width: VariableStrokeWidth, count: Int = 64) -> [CGFloat] {

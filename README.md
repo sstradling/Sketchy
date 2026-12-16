@@ -421,7 +421,7 @@ RoughView()
 | `.crayon` | Continuous wax with grit on top |
 | `.watercolor` | Lighter wash with a broken darker rim |
 
-`.marker(variation:minimum:maximum:taperStart:taperEnd:pressure:seed:)` is that same marker with width that changes along an open stroke. `variation` of `0.35` keeps the body in `[0.65, 1.35]` times `strokeWidth`. `minimum` and `maximum` replace that range. They are multipliers, not points. `seed` repeats the wobble. `pressure` uses the same curve as `ThicknessProfile.pressure`. Taper may thin the ends to a point. The default `marker()` call is the even marker above.
+`.marker(variation:minimum:maximum:taperStart:taperEnd:pressure:seed:frequency:wavelength:maxSlew:)` is that same marker with width that changes along a stroke. `variation` of `0.35` keeps the body in `[0.65, 1.35]` times `strokeWidth`. `minimum` and `maximum` replace that range and are clamped to at least 0. They are multipliers, not points. `seed` repeats the wobble. `pressure` uses the same curve as `ThicknessProfile.pressure`. Taper may thin the ends to a point. `wavelength` defaults to 240 points per noise cycle, so a short glyph contour does not pack in the same number of swings as a long stroke. `maxSlew` defaults to `0.015`, the most the noisy width multiplier may change per point of travel. The taper is applied after that limit, so the ends can still reach a point. `frequency` (default 3) is the per-contour cycle count used when `wavelength` is nil. Pass `wavelength: nil` and `maxSlew: .infinity` for that unsmoothed per-contour noise. The default `marker()` call is the even marker above.
 
 ```swift
 RoughView()

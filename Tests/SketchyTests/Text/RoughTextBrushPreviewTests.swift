@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import Sketchy
 
-/// Side-by-side wordmark of width stops and `BrushProfile.marker`.
+/// Wordmark of width stops, the previous unlimited marker, and the limited marker.
 ///
 /// Skipped unless `BRUSH_PREVIEW=1` (or `TEST_RUNNER_BRUSH_PREVIEW=1`) is in
 /// the test process environment. Writes one PNG under `BRUSH_PREVIEW_OUTPUT`.
@@ -15,7 +15,7 @@ final class RoughTextBrushPreviewTests: XCTestCase {
         let font = try XCTUnwrap(FredokaFixture.font(size: 68), "Fredoka SemiBold did not load")
         let measured = TextPathConverter.typographicSize(for: "SlapDuck", font: font)
         let cell = CGSize(width: measured.width + 56, height: measured.height + 64)
-        let cardWidth = cell.width * 2 + 28 * 2 + 32
+        let cardWidth = cell.width * 3 + 28 * 2 + 32 * 2
         let cardHeight = cell.height + 28 + 36 + 28
         let card = comparison(font: font, cell: cell)
             .frame(width: cardWidth, height: cardHeight, alignment: .top)
@@ -39,7 +39,22 @@ final class RoughTextBrushPreviewTests: XCTestCase {
                     ])
                 )
                 column(
-                    "BrushProfile.marker",
+                    "marker (previous)",
+                    cell: cell,
+                    word: word(font: font, ink: ink).brushProfile(.marker(
+                        variation: 1,
+                        minimum: 0.28,
+                        maximum: 1.55,
+                        taperStart: 0.07,
+                        taperEnd: 0.09,
+                        seed: 19,
+                        frequency: 3,
+                        wavelength: nil,
+                        maxSlew: .infinity
+                    ))
+                )
+                column(
+                    "marker (limited)",
                     cell: cell,
                     word: word(font: font, ink: ink).brushProfile(.marker(
                         variation: 1,

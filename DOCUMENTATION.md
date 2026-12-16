@@ -1064,9 +1064,13 @@ Width stops do not layer on that noise. `.widthStops` replaces `.variable` and t
 | `taperEnd` | 0 | 0...1 | Fraction of the stroke that thins to a point at the end |
 | `pressure` | `[]` | multipliers | Same interpolation as `ThicknessProfile.pressure`, then multiplied by the noisy body |
 | `seed` | 1 | any `UInt64` | Repeats the same wobble |
-| `frequency` | 3 | at least 0.5 | Noise cycles from the start of the stroke to the end |
+| `frequency` | 3 | at least 0.5 | Cycles along one subpath. Used when `wavelength` is nil |
+| `wavelength` | 240 on `.marker`, nil on `VariableStrokeWidth` | at least 8 points, or nil | Points per noise cycle. Replaces `frequency` using the subpath length, so a short glyph contour does not pack in as many swings as a long stroke |
+| `maxSlew` | 0.015 on `.marker`, `.infinity` on `VariableStrokeWidth` | at least 0, or `.infinity` | Maximum change in the width multiplier per point of arc length, applied to the noisy body after the brush tip. The taper is applied after this limit, so the ends can still reach a point. `.infinity` does not smooth neighboring samples |
 
-When `minimum` and `maximum` are both set and `variation` is `0`, the noise uses the whole span. When `variation` is also set, it is the fraction of that span used around the midpoint. A taper may fall below `minimum`, down to 0. The multiplier never exceeds `maximum`. Without a taper, every sample stays inside `[minimum, maximum]`.
+When `minimum` and `maximum` are both set and `variation` is `0`, the noise uses the whole span. When `variation` is also set, it is the fraction of that span used around the midpoint. A taper may fall below `minimum`, down to 0. The multiplier never exceeds `maximum`. Without a taper, every sample stays inside `[minimum, maximum]`. Both bounds are clamped to at least 0, and `maximum` is never below `minimum`.
+
+`BrushProfile.marker` sets `wavelength` to 240 and `maxSlew` to 0.015. A direct `VariableStrokeWidth` leaves `wavelength` nil and `maxSlew` infinite, which is the earlier per-contour noise. Pass `wavelength: nil` and `maxSlew: .infinity` to `marker` for that same unsmoothed look. Each glyph contour is one subpath (a move, then its curves), drawn twice for the rough pass. `frequency` restarts on each of those subpaths. `wavelength` measures the cycle in points instead, and `maxSlew` stops the flat tip from jumping between samples a few points apart.
 
 ```swift
 RoughView()

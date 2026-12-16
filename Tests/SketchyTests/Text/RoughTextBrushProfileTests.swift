@@ -151,6 +151,26 @@ final class RoughTextBrushProfileTests: XCTestCase {
         })
     }
 
+    func testGlyphContoursStayOneSubpath() throws {
+        let font = UIFont.systemFont(ofSize: 64, weight: .bold)
+        let text = RoughText("O", font: font)
+            .fill(UIColor.clear)
+            .fillStyle(.solid)
+            .roughness(0)
+            .bowing(0)
+            .maxRandomnessOffset(0)
+            .seed(3)
+        let size = TextPathConverter.typographicSize(for: "O", font: font)
+        let drawing = try XCTUnwrap(
+            Engine().generator(size: size).generate(drawable: text.drawables[0], options: text.options)
+        )
+        let operations = drawing.sets.filter { $0.type == .path }.flatMap(\.operations)
+        let moves = operations.compactMap { $0 as? Move }.count
+        let segments = operations.filter { $0 is BezierCurveTo || $0 is QuadraticCurveTo || $0 is LineTo }.count
+        XCTAssertGreaterThan(segments, moves * 3)
+        XCTAssertLessThanOrEqual(moves, 8)
+    }
+
     func testStickerSheetStaysPutWhenTheBrushChanges() throws {
         let ink = letter()
         let backed = ink.stickerBacking(width: 12, color: Color.white)
