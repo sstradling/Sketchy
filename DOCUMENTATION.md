@@ -1871,7 +1871,7 @@ Engine.shared.clearCaches()
 ## Version Information
 
 - **Package:** Sketchy
-- **Version:** 1.6.0
+- **Version:** 1.7.0
 - **Minimum iOS:** 17.0
 - **Swift:** 5.9+
 - **Rendering:** Native Swift (no JavaScript bridge)

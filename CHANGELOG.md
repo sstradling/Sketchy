@@ -1,10 +1,12 @@
 # Changelog
 
-## [1.7.0] - Unreleased
+## [1.7.0] - 2026-12-22
 
 - `RoughText.brushProfile(_:)` sets the same `BrushProfile` as `RoughView.brushProfile(_:)`. Glyph outline strokes use that brush, including a variable `.marker(variation:minimum:maximum:taperStart:taperEnd:pressure:seed:frequency:wavelength:maxSlew:varianceScale:minimumThickness:)`. Omitting the call leaves `BrushProfile.default`, so existing text drawings stay the same. The profile replaces tip, thickness, cap, join, crayon, opacity, and watercolor, including `.widthStops` set earlier. A later `.widthStops` replaces only the thickness profile and keeps the tip, cap, and join. A closed glyph keeps the profile and blends the join back to the width at the start. A sticker sheet behind the glyphs is unchanged. The profile strokes the outlines on top of that paper. `RoughView.text` already used the view's brush profile.
 - `BrushProfile.marker` limits variable width so a glyph contour does not turn splotchy. `minimum` and `maximum` clamp to at least 0 and always contain the multiplier. `wavelength` defaults to 240 points per noise cycle, so a short contour does not pack in `frequency` cycles. `maxSlew` defaults to `0.015`, the most the noisy width multiplier may change per point of travel, applied after the flat tip. `frequency` still defaults to 3 and is used when `wavelength` is nil. A direct `VariableStrokeWidth` still defaults to `wavelength` nil and `maxSlew` `.infinity`.
 - `BrushProfile.marker` keeps `0.05` of the resolved width span. If the call resolves to `[low, high]`, the stored span is the same center with `0.05` of the deviation: `center ± (high - low) / 2 * 0.05`. `varianceScale` defaults to `0.05`, and `1` keeps the earlier span. `taperStart` and `taperEnd` default to `0`. The flat tip stays roundness `0.2` and angle `0`: a horizontal stroke keeps the full width, and a vertical stroke is 20% of that width. After the tip and the taper, `minimumThickness` defaults to `0.16`, so a low sample cannot collapse. Pass `minimumThickness: 0` to let a taper reach a point. `.marker` and `.marker()` use that same floor. Other brush presets leave the floor at `0`. A direct `VariableStrokeWidth` does not apply `varianceScale`.
+- Solid glyph fills union overlapping same-winding contours, then keep counters. A bowl and a stem that overlap stay filled. Glyphs whose contours do not overlap stay as Core Text drew them.
+- The README wordmark is an animated GIF drawn by Sketchy. The leading "S" sits on a white sticker sheet, the "!" wobbles, and the other letters stay still.
 
 ## [1.6.0] - 2026-11-10
 
