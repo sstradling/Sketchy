@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import Sketchy
 
-/// Wordmark of the Dec 16 limited marker, the halved marker with a thickness floor, and the same marker without a taper.
+/// Wordmark of the previous 0.5 marker and the approved 0.05 marker with no taper.
 ///
 /// Skipped unless `BRUSH_PREVIEW=1` (or `TEST_RUNNER_BRUSH_PREVIEW=1`) is in
 /// the test process environment. Writes one PNG under `BRUSH_PREVIEW_OUTPUT`.
@@ -15,7 +15,7 @@ final class RoughTextBrushPreviewTests: XCTestCase {
         let font = try XCTUnwrap(FredokaFixture.font(size: 68), "Fredoka SemiBold did not load")
         let measured = TextPathConverter.typographicSize(for: "SlapDuck", font: font)
         let cell = CGSize(width: measured.width + 56, height: measured.height + 64)
-        let cardWidth = cell.width * 3 + 28 * 2 + 32 * 2
+        let cardWidth = cell.width * 2 + 28 * 2 + 32
         let cardHeight = cell.height + 28 + 96 + 28
         let card = comparison(font: font, cell: cell)
             .frame(width: cardWidth, height: cardHeight, alignment: .top)
@@ -32,7 +32,7 @@ final class RoughTextBrushPreviewTests: XCTestCase {
                 .foregroundStyle(ink.opacity(0.72))
             HStack(alignment: .top, spacing: 32) {
                 column(
-                    "9edc488 limited\nvariation 1\nmin 0.28  max 1.55\ntaper 0.07 / 0.09\nscale 1   floor 0",
+                    "83d72ea\nvariation 1\nmin 0.28  max 1.55\ntaper 0.07 / 0.09\nscale 0.5  floor 0.16",
                     cell: cell,
                     word: word(font: font, ink: ink).brushProfile(.marker(
                         variation: 1,
@@ -41,24 +41,12 @@ final class RoughTextBrushPreviewTests: XCTestCase {
                         taperStart: 0.07,
                         taperEnd: 0.09,
                         seed: 19,
-                        varianceScale: 1,
-                        minimumThickness: 0
+                        varianceScale: 0.5,
+                        minimumThickness: 0.16
                     ))
                 )
                 column(
-                    "half span + floor\nvariation 1\nmin 0.28  max 1.55\ntaper 0.07 / 0.09\nscale 0.5  floor 0.16",
-                    cell: cell,
-                    word: word(font: font, ink: ink).brushProfile(.marker(
-                        variation: 1,
-                        minimum: 0.28,
-                        maximum: 1.55,
-                        taperStart: 0.07,
-                        taperEnd: 0.09,
-                        seed: 19
-                    ))
-                )
-                column(
-                    "half span, no taper\nvariation 1\nmin 0.28  max 1.55\nscale 0.5  floor 0.16",
+                    "approved default\nvariation 1\nmin 0.28  max 1.55\nno taper\nscale 0.05  floor 0.16",
                     cell: cell,
                     word: word(font: font, ink: ink).brushProfile(.marker(
                         variation: 1,

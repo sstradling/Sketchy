@@ -93,9 +93,9 @@ public struct VariableStrokeWidth: Equatable, Hashable, Sendable {
 
     /// Fraction of the resolved span `BrushProfile.marker` keeps.
     ///
-    /// `0.5` halves the deviation from the center of `[minimum, maximum]`.
-    /// A direct `VariableStrokeWidth` does not apply this scale.
-    public static let markerVarianceScale: CGFloat = 0.5
+    /// `0.05` keeps a twentieth of the deviation from the center of
+    /// `[minimum, maximum]`. A direct `VariableStrokeWidth` does not apply this scale.
+    public static let markerVarianceScale: CGFloat = 0.05
 
     /// Painted-width floor `BrushProfile.marker` uses, as a fraction of `strokeWidth`.
     ///

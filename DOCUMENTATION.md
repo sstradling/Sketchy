@@ -1057,9 +1057,9 @@ Width stops do not layer on that noise. `.widthStops` replaces `.variable` and t
 
 | Parameter | Default | Range | Effect |
 |-----------|---------|-------|--------|
-| `variation` | 0 | 0...1 | With no bounds, the span is first `[1 - variation, 1 + variation]`. The marker then keeps half of that deviation from the center. `0.35` therefore paints in `[0.825, 1.175]` times `strokeWidth`. `0` is an even stroke |
-| `minimum` | nil | multiplier | Lower body width as a fraction of `strokeWidth`. Omitted becomes `1 - variation`. The marker then halves the deviation of this bound from the span center |
-| `maximum` | nil | multiplier | Upper width as a fraction of `strokeWidth`. Omitted becomes `1 + variation`. The marker then halves the deviation of this bound from the span center |
+| `variation` | 0 | 0...1 | With no bounds, the span is first `[1 - variation, 1 + variation]`. The marker then keeps `0.05` of that deviation from the center. `0.35` therefore paints in `[0.9825, 1.0175]` times `strokeWidth`. `0` is an even stroke |
+| `minimum` | nil | multiplier | Lower body width as a fraction of `strokeWidth`. Omitted becomes `1 - variation`. The marker then keeps `0.05` of the deviation of this bound from the span center |
+| `maximum` | nil | multiplier | Upper width as a fraction of `strokeWidth`. Omitted becomes `1 + variation`. The marker then keeps `0.05` of the deviation of this bound from the span center |
 | `taperStart` | 0 | 0...1 | Fraction of the stroke that thins at the start. With the default floor the painted end stays at `minimumThickness * strokeWidth`. Pass `minimumThickness: 0` to reach a point |
 | `taperEnd` | 0 | 0...1 | Fraction of the stroke that thins at the end. The same floor applies |
 | `pressure` | `[]` | multipliers | Same interpolation as `ThicknessProfile.pressure`, then multiplied by the noisy body |
@@ -1067,12 +1067,12 @@ Width stops do not layer on that noise. `.widthStops` replaces `.variable` and t
 | `frequency` | 3 | at least 0.5 | Cycles along one subpath. Used when `wavelength` is nil |
 | `wavelength` | 240 on `.marker`, nil on `VariableStrokeWidth` | at least 8 points, or nil | Points per noise cycle. Replaces `frequency` using the subpath length, so a short glyph contour does not pack in as many swings as a long stroke |
 | `maxSlew` | 0.015 on `.marker`, `.infinity` on `VariableStrokeWidth` | at least 0, or `.infinity` | Maximum change in the width multiplier per point of arc length, applied to the noisy body after the brush tip. The taper is applied after this limit. `.infinity` does not smooth neighboring samples |
-| `varianceScale` | 0.5 on `.marker` | 0...1 | Fraction of the resolved span the marker keeps. `0.5` halves the deviation from the center. `1` keeps the span a direct `VariableStrokeWidth` would use |
+| `varianceScale` | 0.05 on `.marker` | 0...1 | Fraction of the resolved span the marker keeps. `0.05` keeps a twentieth of the deviation from the center. `1` keeps the span a direct `VariableStrokeWidth` would use |
 | `minimumThickness` | 0.16 on `.marker` and `marker(...)`, 0 elsewhere | at least 0 | Painted width floor as a fraction of `strokeWidth`, applied after the flat tip and the taper. `0.16` sits under the flat tip's vertical width and stops a low sample or a tapered end from collapsing. `0` disables the floor |
 
 When `minimum` and `maximum` are both set and `variation` is `0`, the noise uses the whole span. When `variation` is also set, it is the fraction of that span used around the midpoint. Both bounds are clamped to at least 0, and `maximum` is never below `minimum`.
 
-`BrushProfile.marker` then halves that span around its center. If the resolved span is `[low, high]`, the stored span is:
+`BrushProfile.marker` then scales that span around its center. If the resolved span is `[low, high]`, the stored span is:
 
 ```text
 center = (low + high) / 2
@@ -1081,7 +1081,7 @@ minimum = max(0, center - half)
 maximum = center + half
 ```
 
-`amount` stays the same, so the noise still uses that fraction of the new span. The default `varianceScale` is `0.5`. A call with `minimum: 0.28, maximum: 1.55, variation: 1` therefore stores `[0.5975, 1.2325]`. A direct `VariableStrokeWidth` does not apply this scale, so watercolor stays the same.
+`amount` stays the same, so the noise still uses that fraction of the new span. The default `varianceScale` is `0.05`. A call with `minimum: 0.28, maximum: 1.55, variation: 1` therefore stores `[0.88325, 0.94675]`. `taperStart` and `taperEnd` default to `0`. A direct `VariableStrokeWidth` does not apply this scale, so watercolor stays the same.
 
 The flat tip stays `roundness` `0.2` and angle `0`. A horizontal stroke stays the full width the tip receives. A vertical stroke is 20% of that width. After the tip and the taper, the painted width is raised to `minimumThickness * strokeWidth`. The default floor is `0.16`, under the nominal vertical width, so a low sample and a tapered end cannot collapse and the marker keeps its contrast. Pass `minimumThickness: 0` to let the taper reach a point again. `wavelength` stays 240 and `maxSlew` stays 0.015. A direct `VariableStrokeWidth` leaves `wavelength` nil and `maxSlew` infinite. Pass `wavelength: nil`, `maxSlew: .infinity`, `varianceScale: 1`, and `minimumThickness: 0` to `marker` for the earlier look. Each glyph contour is one subpath (a move, then its curves), drawn twice for the rough pass.
 
@@ -1093,8 +1093,6 @@ RoughView()
         variation: 1,
         minimum: 0.25,
         maximum: 1.45,
-        taperStart: 0.12,
-        taperEnd: 0.16,
         seed: 19
     ))
     .seed(127)

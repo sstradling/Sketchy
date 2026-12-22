@@ -83,9 +83,15 @@ final class RoughTextBrushProfileTests: XCTestCase {
             seed: 5
         )
         let text = letter().brushProfile(profile)
-        guard case .variable = text.options.thicknessProfile else {
+        guard case .variable(let width) = text.options.thicknessProfile else {
             return XCTFail("a variable marker should store ThicknessProfile.variable")
         }
+        // [0.2, 1.6] is centered on 0.9. Scale 0.05 stores [0.865, 0.935].
+        XCTAssertEqual(width.minimum, 0.865, accuracy: 0.0001)
+        XCTAssertEqual(width.maximum, 0.935, accuracy: 0.0001)
+        XCTAssertEqual(width.taperStart, 0, accuracy: 0.0001)
+        XCTAssertEqual(width.taperEnd, 0, accuracy: 0.0001)
+        XCTAssertEqual(text.options.brushProfile.minimumThickness, 0.16, accuracy: 0.0001)
 
         let commands = try RoughTextRenderCommands.commands(for: text, in: canvas)
         let again = try RoughTextRenderCommands.commands(for: text, in: canvas)

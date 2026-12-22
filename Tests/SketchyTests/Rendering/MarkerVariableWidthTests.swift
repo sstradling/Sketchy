@@ -145,7 +145,7 @@ final class MarkerVariableWidthTests: XCTestCase {
         // is the thin axis, so the swell shows there and the floor still holds.
         let uniformHeight = verticalOutline(profile: .marker).boundingRect.width
         let variedHeight = verticalOutline(profile: profile).boundingRect.width
-        XCTAssertGreaterThan(variedHeight, uniformHeight + 0.5)
+        XCTAssertGreaterThan(variedHeight, uniformHeight)
         XCTAssertLessThanOrEqual(variedHeight, 20 * width.maximum + 0.5)
     }
 
@@ -223,10 +223,13 @@ final class MarkerVariableWidthTests: XCTestCase {
         XCTAssertEqual(width.wavelength, VariableStrokeWidth.defaultWavelength)
         XCTAssertEqual(width.maxSlew, VariableStrokeWidth.defaultMaxSlew)
         XCTAssertEqual(width.frequency, 3, accuracy: 0.0001)
-        // variation 0.4 resolves to [0.6, 1.4]. The marker keeps half of that
-        // deviation from the center, so the stored span is [0.8, 1.2].
-        XCTAssertEqual(width.minimum, 0.8, accuracy: 0.0001)
-        XCTAssertEqual(width.maximum, 1.2, accuracy: 0.0001)
+        XCTAssertEqual(VariableStrokeWidth.markerVarianceScale, 0.05, accuracy: 0.0001)
+        // variation 0.4 resolves to [0.6, 1.4]. The marker keeps 0.05 of that
+        // deviation from the center, so the stored span is [0.98, 1.02].
+        XCTAssertEqual(width.minimum, 0.98, accuracy: 0.0001)
+        XCTAssertEqual(width.maximum, 1.02, accuracy: 0.0001)
+        XCTAssertEqual(width.taperStart, 0, accuracy: 0.0001)
+        XCTAssertEqual(width.taperEnd, 0, accuracy: 0.0001)
         XCTAssertEqual(
             BrushProfile.marker(variation: 0.4, seed: 6).minimumThickness,
             VariableStrokeWidth.defaultMinimumThickness

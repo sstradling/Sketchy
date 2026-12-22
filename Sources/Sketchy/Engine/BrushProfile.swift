@@ -583,7 +583,7 @@ public struct BrushProfile: Equatable, Hashable, Sendable {
     ///   - frequency: Cycles along one subpath, used when `wavelength` is nil. Default 3.
     ///   - wavelength: Points per noise cycle. Default `VariableStrokeWidth.defaultWavelength` (240). `nil` uses `frequency`.
     ///   - maxSlew: Maximum multiplier change per point of arc length. Default `VariableStrokeWidth.defaultMaxSlew` (0.015). `.infinity` disables smoothing.
-    ///   - varianceScale: Fraction of the resolved span to keep. Default `VariableStrokeWidth.markerVarianceScale` (0.5), which halves the deviation from the span center. `1` keeps the full span.
+    ///   - varianceScale: Fraction of the resolved span to keep. Default `VariableStrokeWidth.markerVarianceScale` (0.05). `1` keeps the full span.
     ///   - minimumThickness: Painted width floor as a fraction of `strokeWidth`, after the flat tip and the taper. Default `VariableStrokeWidth.defaultMinimumThickness` (0.16). `0` disables the floor.
     public static func marker(
         variation: CGFloat = 0,

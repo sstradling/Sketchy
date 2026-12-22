@@ -421,13 +421,13 @@ RoughView()
 | `.crayon` | Continuous wax with grit on top |
 | `.watercolor` | Lighter wash with a broken darker rim |
 
-`.marker(variation:minimum:maximum:taperStart:taperEnd:pressure:seed:frequency:wavelength:maxSlew:varianceScale:minimumThickness:)` is that same marker with width that changes along a stroke. `variation` of `0.35` first resolves to `[0.65, 1.35]`, then the marker keeps half of that deviation from the center, so the body paints in `[0.825, 1.175]` times `strokeWidth`. `minimum` and `maximum` replace the resolved range and are clamped to at least 0. They are multipliers, not points. `varianceScale` defaults to `0.5`. `seed` repeats the wobble. `pressure` uses the same curve as `ThicknessProfile.pressure`. The flat tip stays roundness `0.2`. A horizontal stroke keeps the full width, and a vertical stroke is 20% of that width. After the tip and the taper, `minimumThickness` defaults to `0.16`, so a low sample and a tapered end cannot collapse. `wavelength` defaults to 240 points per noise cycle. `maxSlew` defaults to `0.015`. `frequency` (default 3) is the per-contour cycle count used when `wavelength` is nil. Pass `varianceScale: 1` and `minimumThickness: 0` for the earlier span and taper. The default `marker()` call is the even marker above, with the same thickness floor.
+`.marker(variation:minimum:maximum:taperStart:taperEnd:pressure:seed:frequency:wavelength:maxSlew:varianceScale:minimumThickness:)` is that same marker with width that changes along a stroke. `variation` of `0.35` first resolves to `[0.65, 1.35]`, then the marker keeps `0.05` of that deviation from the center, so the body paints in `[0.9825, 1.0175]` times `strokeWidth`. `minimum` and `maximum` replace the resolved range and are clamped to at least 0. They are multipliers, not points. `varianceScale` defaults to `0.05`. `taperStart` and `taperEnd` default to `0`. `seed` repeats the wobble. `pressure` uses the same curve as `ThicknessProfile.pressure`. The flat tip stays roundness `0.2`. A horizontal stroke keeps the full width, and a vertical stroke is 20% of that width. After the tip and the taper, `minimumThickness` defaults to `0.16`, so a low sample cannot collapse. `wavelength` defaults to 240 points per noise cycle. `maxSlew` defaults to `0.015`. `frequency` (default 3) is the per-contour cycle count used when `wavelength` is nil. Pass `varianceScale: 1` and `minimumThickness: 0` for the earlier span and taper. The default `marker()` call is the even marker above, with the same thickness floor.
 
 ```swift
 RoughView()
     .stroke(Color(red: 0.76, green: 0.32, blue: 0.28))
     .strokeWidth(18)
-    .brushProfile(.marker(variation: 1, minimum: 0.25, maximum: 1.45, taperStart: 0.12, taperEnd: 0.16, seed: 19))
+    .brushProfile(.marker(variation: 1, minimum: 0.25, maximum: 1.45, seed: 19))
     .seed(127)
     .draw(Line(from: Point(x: 24, y: 100), to: Point(x: 168, y: 92)))
 ```
