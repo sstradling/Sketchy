@@ -498,6 +498,13 @@ public struct BrushProfile: Equatable, Hashable, Sendable {
 
     /// Wet-wash settings. `nil` keeps the existing stroke. See `watercolor(...)`.
     public var watercolor: WatercolorStyle?
+
+    /// Painted width floor, as a fraction of `strokeWidth`, after the tip and the taper.
+    ///
+    /// `0` leaves the tip and the taper free to thin the stroke. `.marker` and
+    /// `marker(...)` default to `VariableStrokeWidth.defaultMinimumThickness`.
+    /// Other presets leave this at `0`, so their outlines stay the same.
+    public var minimumThickness: CGFloat
     
     /// Creates a brush profile with the specified components.
     public init(
@@ -507,7 +514,8 @@ public struct BrushProfile: Equatable, Hashable, Sendable {
         join: BrushJoin = .round,
         crayon: CrayonStyle? = nil,
         opacityProfile: OpacityProfile = .uniform,
-        watercolor: WatercolorStyle? = nil
+        watercolor: WatercolorStyle? = nil,
+        minimumThickness: CGFloat = 0
     ) {
         self.tip = tip
         self.thicknessProfile = thicknessProfile
@@ -516,6 +524,7 @@ public struct BrushProfile: Equatable, Hashable, Sendable {
         self.crayon = crayon
         self.opacityProfile = opacityProfile
         self.watercolor = watercolor
+        self.minimumThickness = max(0, minimumThickness)
     }
     
     /// Default brush profile - circular tip with uniform thickness.
@@ -537,7 +546,8 @@ public struct BrushProfile: Equatable, Hashable, Sendable {
         tip: .flat,
         thicknessProfile: .uniform,
         cap: .butt,
-        join: .bevel
+        join: .bevel,
+        minimumThickness: VariableStrokeWidth.defaultMinimumThickness
     )
 
     /// Marker with width that changes along an open stroke.
@@ -573,6 +583,8 @@ public struct BrushProfile: Equatable, Hashable, Sendable {
     ///   - frequency: Cycles along one subpath, used when `wavelength` is nil. Default 3.
     ///   - wavelength: Points per noise cycle. Default `VariableStrokeWidth.defaultWavelength` (240). `nil` uses `frequency`.
     ///   - maxSlew: Maximum multiplier change per point of arc length. Default `VariableStrokeWidth.defaultMaxSlew` (0.015). `.infinity` disables smoothing.
+    ///   - varianceScale: Fraction of the resolved span to keep. Default `VariableStrokeWidth.markerVarianceScale` (0.5), which halves the deviation from the span center. `1` keeps the full span.
+    ///   - minimumThickness: Painted width floor as a fraction of `strokeWidth`, after the flat tip and the taper. Default `VariableStrokeWidth.defaultMinimumThickness` (0.16). `0` disables the floor.
     public static func marker(
         variation: CGFloat = 0,
         minimum: CGFloat? = nil,
@@ -583,7 +595,9 @@ public struct BrushProfile: Equatable, Hashable, Sendable {
         seed: UInt64 = 1,
         frequency: CGFloat = 3,
         wavelength: CGFloat? = VariableStrokeWidth.defaultWavelength,
-        maxSlew: CGFloat = VariableStrokeWidth.defaultMaxSlew
+        maxSlew: CGFloat = VariableStrokeWidth.defaultMaxSlew,
+        varianceScale: CGFloat = VariableStrokeWidth.markerVarianceScale,
+        minimumThickness: CGFloat = VariableStrokeWidth.defaultMinimumThickness
     ) -> BrushProfile {
         let width = VariableStrokeWidth(
             variation: variation,
@@ -596,13 +610,19 @@ public struct BrushProfile: Equatable, Hashable, Sendable {
             frequency: frequency,
             wavelength: wavelength,
             maxSlew: maxSlew
-        )
-        guard width.changesWidth else { return .marker }
+        ).scaledVariance(varianceScale)
+        let floor = max(0, minimumThickness)
+        guard width.changesWidth else {
+            var even = BrushProfile.marker
+            even.minimumThickness = floor
+            return even
+        }
         return BrushProfile(
             tip: .flat,
             thicknessProfile: .variable(width),
             cap: .butt,
-            join: .bevel
+            join: .bevel,
+            minimumThickness: floor
         )
     }
     
@@ -772,7 +792,8 @@ public struct BrushProfile: Equatable, Hashable, Sendable {
             join: join,
             crayon: crayon,
             opacityProfile: opacityProfile,
-            watercolor: watercolor
+            watercolor: watercolor,
+            minimumThickness: minimumThickness
         )
     }
 }

@@ -91,6 +91,21 @@ public struct VariableStrokeWidth: Equatable, Hashable, Sendable {
     /// so a corner cannot snap from thick to thin.
     public static let defaultMaxSlew: CGFloat = 0.015
 
+    /// Fraction of the resolved span `BrushProfile.marker` keeps.
+    ///
+    /// `0.5` halves the deviation from the center of `[minimum, maximum]`.
+    /// A direct `VariableStrokeWidth` does not apply this scale.
+    public static let markerVarianceScale: CGFloat = 0.5
+
+    /// Painted-width floor `BrushProfile.marker` uses, as a fraction of `strokeWidth`.
+    ///
+    /// Applied after the flat tip and the taper. With tip angle 0, a vertical
+    /// stroke is `roundness` 0.2 of the width it receives, and a horizontal
+    /// stroke stays the full width. `0.16` sits under that nominal vertical
+    /// width, so the marker keeps its contrast, and it stops a low body
+    /// sample or a tapered end from collapsing. `0` disables the floor.
+    public static let defaultMinimumThickness: CGFloat = 0.16
+
     /// Creates a width profile.
     ///
     /// - Parameters:
@@ -152,6 +167,23 @@ public struct VariableStrokeWidth: Equatable, Hashable, Sendable {
         self.frequency = max(0.5, frequency)
         self.wavelength = wavelength.map { max(8, $0) }
         self.maxSlew = maxSlew < 0 ? 0 : maxSlew
+    }
+
+    /// Same span pulled toward its center.
+    ///
+    /// `scale` `1` leaves `[minimum, maximum]`. `0.5` halves the deviation
+    /// from the center, and `amount` still selects the same fraction of the
+    /// new span. The center stays put. `minimum` stays at least 0.
+    func scaledVariance(_ scale: CGFloat) -> VariableStrokeWidth {
+        let scale = min(1, max(0, scale))
+        guard amount > 0, maximum > minimum, scale < 1 else { return self }
+        let center = (minimum + maximum) / 2
+        let usedHalf = (maximum - minimum) / 2 * min(amount, 1) * scale
+        let storedHalf = usedHalf / min(amount, 1)
+        var copy = self
+        copy.minimum = max(0, center - storedHalf)
+        copy.maximum = max(copy.minimum, center + storedHalf)
+        return copy
     }
 
     /// Same wobble with a different seed.

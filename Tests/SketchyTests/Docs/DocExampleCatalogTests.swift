@@ -127,8 +127,11 @@ final class DocExampleCatalogTests: XCTestCase {
             return XCTFail("variable-marker should use a variable thickness profile")
         }
         XCTAssertEqual(width.seed, 19)
-        XCTAssertEqual(width.minimum, 0.25, accuracy: 0.0001)
-        XCTAssertEqual(width.maximum, 1.45, accuracy: 0.0001)
+        // The example asks for [0.25, 1.45]. The marker keeps half of that
+        // deviation from the center 0.85, so the stored span is [0.55, 1.15].
+        XCTAssertEqual(width.minimum, 0.55, accuracy: 0.0001)
+        XCTAssertEqual(width.maximum, 1.15, accuracy: 0.0001)
+        XCTAssertEqual(profile.minimumThickness, 0.16, accuracy: 0.0001)
         XCTAssertEqual(example("marker").view().options.brushProfile, .marker)
     }
 

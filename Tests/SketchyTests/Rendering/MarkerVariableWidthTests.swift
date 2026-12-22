@@ -14,6 +14,7 @@ final class MarkerVariableWidthTests: XCTestCase {
         XCTAssertEqual(profile.thicknessProfile, .uniform)
         XCTAssertEqual(BrushProfile.marker(variation: 0, seed: 99), .marker)
         XCTAssertEqual(BrushProfile.marker(minimum: 1, maximum: 1), .marker)
+        XCTAssertEqual(BrushProfile.marker.minimumThickness, VariableStrokeWidth.defaultMinimumThickness)
     }
 
     func testMarkerFactoryKeepsTheFlatTip() {
@@ -122,8 +123,10 @@ final class MarkerVariableWidthTests: XCTestCase {
     }
 
     func testOutlineWidthsStayInsideTheMaximumAndRepeatPerSeed() {
-        let width = VariableStrokeWidth(variation: 0.45, seed: 21)
         let profile = BrushProfile.marker(variation: 0.45, seed: 21)
+        guard case .variable(let width) = profile.thicknessProfile else {
+            return XCTFail("variation should store a variable profile")
+        }
         let again = BrushProfile.marker(variation: 0.45, seed: 21)
         let other = BrushProfile.marker(variation: 0.45, seed: 22)
 
@@ -138,10 +141,53 @@ final class MarkerVariableWidthTests: XCTestCase {
             XCTAssertLessThanOrEqual(abs(point.y - 80), halfMaximum + 0.01)
         }
 
-        let uniformHeight = outline(profile: .marker).boundingRect.height
-        let variedHeight = outline(profile: profile).boundingRect.height
+        // Angle 0 keeps a horizontal line at the full width. A vertical line
+        // is the thin axis, so the swell shows there and the floor still holds.
+        let uniformHeight = verticalOutline(profile: .marker).boundingRect.width
+        let variedHeight = verticalOutline(profile: profile).boundingRect.width
         XCTAssertGreaterThan(variedHeight, uniformHeight + 0.5)
         XCTAssertLessThanOrEqual(variedHeight, 20 * width.maximum + 0.5)
+    }
+
+    func testMarkerFloorKeepsAHorizontalBarAndATaperAboveTheMinimum() {
+        let stroke: CGFloat = 20
+        let floor = stroke * VariableStrokeWidth.defaultMinimumThickness
+        // Angle 0 keeps a horizontal stroke at the full width. The thin axis
+        // is vertical, where the flat tip is roundness 0.2.
+        let horizontal = outline(profile: .marker).boundingRect.height
+        XCTAssertGreaterThan(horizontal, floor + 4)
+        let vertical = verticalOutline(profile: .marker).boundingRect.width
+        XCTAssertGreaterThanOrEqual(vertical, floor - 0.05)
+        XCTAssertLessThan(vertical, stroke * 0.35)
+
+        let tapered = BrushProfile.marker(
+            variation: 1,
+            minimum: 0.25,
+            maximum: 1.45,
+            taperStart: 0.2,
+            taperEnd: 0.2,
+            seed: 19
+        )
+        let path = StrokeToFillConverter.convert(
+            operations: [
+                Move(data: [0, 80]),
+                LineTo(data: [240, 80])
+            ],
+            baseWidth: stroke,
+            profile: tapered
+        )
+        let drawn = points(in: path)
+        let end = drawn.filter { $0.x > 236 }
+        XCTAssertFalse(end.isEmpty)
+        let endSpread = (end.map(\.y).max() ?? 0) - (end.map(\.y).min() ?? 0)
+        XCTAssertGreaterThanOrEqual(endSpread, floor - 0.05)
+    }
+
+    func testDirectVariableStrokeWidthKeepsTheFullSpan() {
+        let width = VariableStrokeWidth(variation: 0.4, seed: 7)
+        XCTAssertEqual(width.minimum, 0.6, accuracy: 0.0001)
+        XCTAssertEqual(width.maximum, 1.4, accuracy: 0.0001)
+        XCTAssertEqual(BrushProfile().minimumThickness, 0)
     }
 
     func testOpenVariableMarkerFillsWithWindingAndTheUniformMarkerDoesNot() {
@@ -177,6 +223,14 @@ final class MarkerVariableWidthTests: XCTestCase {
         XCTAssertEqual(width.wavelength, VariableStrokeWidth.defaultWavelength)
         XCTAssertEqual(width.maxSlew, VariableStrokeWidth.defaultMaxSlew)
         XCTAssertEqual(width.frequency, 3, accuracy: 0.0001)
+        // variation 0.4 resolves to [0.6, 1.4]. The marker keeps half of that
+        // deviation from the center, so the stored span is [0.8, 1.2].
+        XCTAssertEqual(width.minimum, 0.8, accuracy: 0.0001)
+        XCTAssertEqual(width.maximum, 1.2, accuracy: 0.0001)
+        XCTAssertEqual(
+            BrushProfile.marker(variation: 0.4, seed: 6).minimumThickness,
+            VariableStrokeWidth.defaultMinimumThickness
+        )
 
         guard case .variable(let previous) = BrushProfile.marker(
             variation: 0.4,
@@ -223,7 +277,8 @@ final class MarkerVariableWidthTests: XCTestCase {
             maximum: 1.45,
             taperStart: 0.12,
             taperEnd: 0.16,
-            seed: 19
+            seed: 19,
+            minimumThickness: 0
         )
         let path = StrokeToFillConverter.convert(
             operations: [
@@ -356,6 +411,18 @@ final class MarkerVariableWidthTests: XCTestCase {
         let pathSet = OperationSet(type: .path, operations: operations, path: nil, size: nil)
         let drawing = Drawing(shape: "line", sets: [pathSet], options: options)
         return SwiftUIRenderer().commands(for: drawing, options: options, in: CGSize(width: 120, height: 80))
+    }
+
+    private func verticalOutline(profile: BrushProfile) -> SwiftUI.Path {
+        let operations: [Sketchy.Operation] = [
+            Move(data: [80, 0]),
+            LineTo(data: [80, 240])
+        ]
+        return StrokeToFillConverter.convert(
+            operations: operations,
+            baseWidth: 20,
+            profile: profile
+        )
     }
 
     private func outline(profile: BrushProfile) -> SwiftUI.Path {

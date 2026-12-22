@@ -543,6 +543,14 @@ struct StrokeToFillConverter {
             }
         }
 
+        // After the tip and the taper. Angle 0 keeps a horizontal bar at the
+        // full width; the thin axis is vertical, and a taper can still reach
+        // a point. The floor lifts those samples. `0` leaves the width unchanged.
+        if profile.minimumThickness > 0 {
+            let floorHalf = profile.minimumThickness * baseWidth / 2
+            halves = halves.map { max($0, floorHalf) }
+        }
+
         func offset(_ sample: PathSample, tangent: CGFloat, half: CGFloat, sign: CGFloat) -> CGPoint {
             let normal = tangent + .pi / 2
             return CGPoint(

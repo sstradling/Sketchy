@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import Sketchy
 
-/// Wordmark of width stops, the previous unlimited marker, and the limited marker.
+/// Wordmark of the Dec 16 limited marker, the halved marker with a thickness floor, and the same marker without a taper.
 ///
 /// Skipped unless `BRUSH_PREVIEW=1` (or `TEST_RUNNER_BRUSH_PREVIEW=1`) is in
 /// the test process environment. Writes one PNG under `BRUSH_PREVIEW_OUTPUT`.
@@ -16,7 +16,7 @@ final class RoughTextBrushPreviewTests: XCTestCase {
         let measured = TextPathConverter.typographicSize(for: "SlapDuck", font: font)
         let cell = CGSize(width: measured.width + 56, height: measured.height + 64)
         let cardWidth = cell.width * 3 + 28 * 2 + 32 * 2
-        let cardHeight = cell.height + 28 + 36 + 28
+        let cardHeight = cell.height + 28 + 96 + 28
         let card = comparison(font: font, cell: cell)
             .frame(width: cardWidth, height: cardHeight, alignment: .top)
         let directory = try outputDirectory()
@@ -32,14 +32,7 @@ final class RoughTextBrushPreviewTests: XCTestCase {
                 .foregroundStyle(ink.opacity(0.72))
             HStack(alignment: .top, spacing: 32) {
                 column(
-                    "widthStops",
-                    cell: cell,
-                    word: word(font: font, ink: ink).widthStops([
-                        (0, 3), (0.12, 15), (0.48, 6), (0.78, 16), (1, 4)
-                    ])
-                )
-                column(
-                    "marker (previous)",
+                    "9edc488 limited\nvariation 1\nmin 0.28  max 1.55\ntaper 0.07 / 0.09\nscale 1   floor 0",
                     cell: cell,
                     word: word(font: font, ink: ink).brushProfile(.marker(
                         variation: 1,
@@ -48,13 +41,12 @@ final class RoughTextBrushPreviewTests: XCTestCase {
                         taperStart: 0.07,
                         taperEnd: 0.09,
                         seed: 19,
-                        frequency: 3,
-                        wavelength: nil,
-                        maxSlew: .infinity
+                        varianceScale: 1,
+                        minimumThickness: 0
                     ))
                 )
                 column(
-                    "marker (limited)",
+                    "half span + floor\nvariation 1\nmin 0.28  max 1.55\ntaper 0.07 / 0.09\nscale 0.5  floor 0.16",
                     cell: cell,
                     word: word(font: font, ink: ink).brushProfile(.marker(
                         variation: 1,
@@ -62,6 +54,16 @@ final class RoughTextBrushPreviewTests: XCTestCase {
                         maximum: 1.55,
                         taperStart: 0.07,
                         taperEnd: 0.09,
+                        seed: 19
+                    ))
+                )
+                column(
+                    "half span, no taper\nvariation 1\nmin 0.28  max 1.55\nscale 0.5  floor 0.16",
+                    cell: cell,
+                    word: word(font: font, ink: ink).brushProfile(.marker(
+                        variation: 1,
+                        minimum: 0.28,
+                        maximum: 1.55,
                         seed: 19
                     ))
                 )
@@ -74,8 +76,10 @@ final class RoughTextBrushPreviewTests: XCTestCase {
     private func column<Word: View>(_ title: String, cell: CGSize, word: Word) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.system(size: 14, weight: .medium, design: .monospaced))
+                .font(.system(size: 12, weight: .medium, design: .monospaced))
                 .foregroundStyle(Color(red: 0.16, green: 0.13, blue: 0.11).opacity(0.62))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             word
                 .frame(width: cell.width, height: cell.height)
         }

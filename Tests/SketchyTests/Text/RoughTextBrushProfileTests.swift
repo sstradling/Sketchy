@@ -60,6 +60,10 @@ final class RoughTextBrushProfileTests: XCTestCase {
         XCTAssertEqual(text.options.brushProfile.cap, .butt)
         XCTAssertEqual(text.options.brushProfile.join, .bevel)
         XCTAssertEqual(text.options.thicknessProfile, .uniform)
+        XCTAssertEqual(
+            text.options.brushProfile.minimumThickness,
+            VariableStrokeWidth.defaultMinimumThickness
+        )
 
         let commands = try RoughTextRenderCommands.commands(for: text, in: canvas)
         XCTAssertFalse(commands.isEmpty)
