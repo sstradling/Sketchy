@@ -273,7 +273,7 @@ func widthStops(_ stops: [(CGFloat, CGFloat)]) -> Self
 func widthStops(_ stops: [WidthStop]) -> Self
 ```
 
-`RoughText` has the same `.widthStops` methods. A closed glyph keeps the stops and blends the join back to the width at the start.
+`RoughText` has the same `.brushProfile(_:)` and `.widthStops` methods. `.brushProfile` replaces the brush set so far, including `.brushTip`, `.strokeCap`, `.strokeJoin`, and a previous `.widthStops`, so set the profile first. A later `.widthStops` replaces only the thickness profile and keeps the tip, cap, and join. A closed glyph keeps that profile and blends the join back to the width at the start. Without `.brushProfile`, the brush stays `BrushProfile.default` and the drawing is unchanged. A sticker sheet behind the glyphs is paper, not a brush stroke. The profile strokes the outlines on top of that sheet.
 
 ### Sticker Backing
 
@@ -1057,16 +1057,33 @@ Width stops do not layer on that noise. `.widthStops` replaces `.variable` and t
 
 | Parameter | Default | Range | Effect |
 |-----------|---------|-------|--------|
-| `variation` | 0 | 0...1 | With no bounds, `0.35` keeps the noisy body in `[0.65, 1.35]` times `strokeWidth`. `0` is an even stroke |
-| `minimum` | nil | multiplier | Lower body width as a fraction of `strokeWidth`. Omitted becomes `1 - variation` |
-| `maximum` | nil | multiplier | Upper width as a fraction of `strokeWidth`. Omitted becomes `1 + variation` |
-| `taperStart` | 0 | 0...1 | Fraction of the stroke that thins to a point at the start |
-| `taperEnd` | 0 | 0...1 | Fraction of the stroke that thins to a point at the end |
+| `variation` | 0 | 0...1 | With no bounds, the span is first `[1 - variation, 1 + variation]`. The marker then keeps `0.05` of that deviation from the center. `0.35` therefore paints in `[0.9825, 1.0175]` times `strokeWidth`. `0` is an even stroke |
+| `minimum` | nil | multiplier | Lower body width as a fraction of `strokeWidth`. Omitted becomes `1 - variation`. The marker then keeps `0.05` of the deviation of this bound from the span center |
+| `maximum` | nil | multiplier | Upper width as a fraction of `strokeWidth`. Omitted becomes `1 + variation`. The marker then keeps `0.05` of the deviation of this bound from the span center |
+| `taperStart` | 0 | 0...1 | Fraction of the stroke that thins at the start. With the default floor the painted end stays at `minimumThickness * strokeWidth`. Pass `minimumThickness: 0` to reach a point |
+| `taperEnd` | 0 | 0...1 | Fraction of the stroke that thins at the end. The same floor applies |
 | `pressure` | `[]` | multipliers | Same interpolation as `ThicknessProfile.pressure`, then multiplied by the noisy body |
 | `seed` | 1 | any `UInt64` | Repeats the same wobble |
-| `frequency` | 3 | at least 0.5 | Noise cycles from the start of the stroke to the end |
+| `frequency` | 3 | at least 0.5 | Cycles along one subpath. Used when `wavelength` is nil |
+| `wavelength` | 240 on `.marker`, nil on `VariableStrokeWidth` | at least 8 points, or nil | Points per noise cycle. Replaces `frequency` using the subpath length, so a short glyph contour does not pack in as many swings as a long stroke |
+| `maxSlew` | 0.015 on `.marker`, `.infinity` on `VariableStrokeWidth` | at least 0, or `.infinity` | Maximum change in the width multiplier per point of arc length, applied to the noisy body after the brush tip. The taper is applied after this limit. `.infinity` does not smooth neighboring samples |
+| `varianceScale` | 0.05 on `.marker` | 0...1 | Fraction of the resolved span the marker keeps. `0.05` keeps a twentieth of the deviation from the center. `1` keeps the span a direct `VariableStrokeWidth` would use |
+| `minimumThickness` | 0.16 on `.marker` and `marker(...)`, 0 elsewhere | at least 0 | Painted width floor as a fraction of `strokeWidth`, applied after the flat tip and the taper. `0.16` sits under the flat tip's vertical width and stops a low sample or a tapered end from collapsing. `0` disables the floor |
 
-When `minimum` and `maximum` are both set and `variation` is `0`, the noise uses the whole span. When `variation` is also set, it is the fraction of that span used around the midpoint. A taper may fall below `minimum`, down to 0. The multiplier never exceeds `maximum`. Without a taper, every sample stays inside `[minimum, maximum]`.
+When `minimum` and `maximum` are both set and `variation` is `0`, the noise uses the whole span. When `variation` is also set, it is the fraction of that span used around the midpoint. Both bounds are clamped to at least 0, and `maximum` is never below `minimum`.
+
+`BrushProfile.marker` then scales that span around its center. If the resolved span is `[low, high]`, the stored span is:
+
+```text
+center = (low + high) / 2
+half = (high - low) / 2 * varianceScale
+minimum = max(0, center - half)
+maximum = center + half
+```
+
+`amount` stays the same, so the noise still uses that fraction of the new span. The default `varianceScale` is `0.05`. A call with `minimum: 0.28, maximum: 1.55, variation: 1` therefore stores `[0.88325, 0.94675]`. `taperStart` and `taperEnd` default to `0`. A direct `VariableStrokeWidth` does not apply this scale, so watercolor stays the same.
+
+The flat tip stays `roundness` `0.2` and angle `0`. A horizontal stroke stays the full width the tip receives. A vertical stroke is 20% of that width. After the tip and the taper, the painted width is raised to `minimumThickness * strokeWidth`. The default floor is `0.16`, under the nominal vertical width, so a low sample and a tapered end cannot collapse and the marker keeps its contrast. Pass `minimumThickness: 0` to let the taper reach a point again. `wavelength` stays 240 and `maxSlew` stays 0.015. A direct `VariableStrokeWidth` leaves `wavelength` nil and `maxSlew` infinite. Pass `wavelength: nil`, `maxSlew: .infinity`, `varianceScale: 1`, and `minimumThickness: 0` to `marker` for the earlier look. Each glyph contour is one subpath (a move, then its curves), drawn twice for the rough pass.
 
 ```swift
 RoughView()
@@ -1076,12 +1093,20 @@ RoughView()
         variation: 1,
         minimum: 0.25,
         maximum: 1.45,
-        taperStart: 0.12,
-        taperEnd: 0.16,
         seed: 19
     ))
     .seed(127)
     .draw(Line(from: Point(x: 24, y: 100), to: Point(x: 168, y: 92)))
+```
+
+`RoughText` uses the same call on glyph outlines:
+
+```swift
+RoughText("SlapDuck", font: .systemFont(ofSize: 64, weight: .black))
+    .stroke(.black)
+    .strokeWidth(12)
+    .seed(19)
+    .brushProfile(.marker(variation: 0.8, minimum: 0.3, maximum: 1.5, seed: 19))
 ```
 
 ### Opacity along a stroke
@@ -1807,7 +1832,7 @@ Engine.shared.clearCaches()
 
 **Causes & Solutions:**
 1. The width at the join is the width at the start of the loop. A taper that reaches 0 there pinches the ring. Use `.variable` or `.widthStops` whose start width is the width you want at the join.
-2. `.brushProfile(...)` was called after `.widthStops` and replaced the stops. Set the brush first.
+2. `.brushProfile(...)` was called after `.widthStops` and replaced the stops. Set the brush first. `RoughText` uses the same order.
 3. `.brushProfile(.crayon)` does not use thickness profiles. Crayon width is `strokeWidth` plus `widthVariation`.
 4. The numbers in `.widthStops` are points. A non-empty list ignores `strokeWidth`.
 

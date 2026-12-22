@@ -878,7 +878,7 @@ RoughView()
 
 ### Variable marker
 
-Width swells between a minimum and maximum and thins at both ends. The marker seed repeats that wobble. The default marker stays an even width.
+Width swells between a minimum and maximum. The marker keeps 0.05 of that span, with no taper, and a painted-width floor keeps a low sample from collapsing. The marker seed repeats that wobble. Wavelength and a slew limit keep a short contour from packing the swell into blobs. The default marker stays an even width.
 
 ![Variable marker](images/brushes/variable-marker.png)
 
@@ -890,8 +890,6 @@ RoughView()
         variation: 1,
         minimum: 0.25,
         maximum: 1.45,
-        taperStart: 0.12,
-        taperEnd: 0.16,
         seed: 19
     ))
     .seed(127)

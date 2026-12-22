@@ -313,9 +313,30 @@ public enum ThicknessProfile: Equatable, Hashable, Sendable {
     /// toward the width at `t = 0`. The sample at `t = 1` is that same width,
     /// so the two sides of the join meet. A uniform profile is unchanged.
     public func width(at t: CGFloat, strokeWidth: CGFloat, closed: Bool) -> CGFloat {
-        let raw = width(at: t, strokeWidth: strokeWidth)
+        width(at: t, strokeWidth: strokeWidth, closed: closed, arcLength: nil)
+    }
+
+    /// Width in points, with arc length so a variable profile can use `wavelength`.
+    ///
+    /// `arcLength` nil, or any profile other than `.variable`, matches
+    /// `width(at:strokeWidth:closed:)`. A set wavelength counts cycles as
+    /// `arcLength / wavelength` instead of `frequency` per subpath.
+    public func width(
+        at t: CGFloat,
+        strokeWidth: CGFloat,
+        closed: Bool,
+        arcLength: CGFloat?
+    ) -> CGFloat {
+        let raw: CGFloat
+        let join: CGFloat
+        if case .variable(let variable) = self, let arcLength {
+            raw = variable.multiplier(at: t, arcLength: arcLength) * strokeWidth
+            join = variable.multiplier(at: 0, arcLength: arcLength) * strokeWidth
+        } else {
+            raw = width(at: t, strokeWidth: strokeWidth)
+            join = width(at: 0, strokeWidth: strokeWidth)
+        }
         guard closed, variesAlongStroke else { return raw }
-        let join = width(at: 0, strokeWidth: strokeWidth)
         return seamBlend(value: raw, toward: join, t: t, window: 0.06)
     }
 
@@ -477,6 +498,13 @@ public struct BrushProfile: Equatable, Hashable, Sendable {
 
     /// Wet-wash settings. `nil` keeps the existing stroke. See `watercolor(...)`.
     public var watercolor: WatercolorStyle?
+
+    /// Painted width floor, as a fraction of `strokeWidth`, after the tip and the taper.
+    ///
+    /// `0` leaves the tip and the taper free to thin the stroke. `.marker` and
+    /// `marker(...)` default to `VariableStrokeWidth.defaultMinimumThickness`.
+    /// Other presets leave this at `0`, so their outlines stay the same.
+    public var minimumThickness: CGFloat
     
     /// Creates a brush profile with the specified components.
     public init(
@@ -486,7 +514,8 @@ public struct BrushProfile: Equatable, Hashable, Sendable {
         join: BrushJoin = .round,
         crayon: CrayonStyle? = nil,
         opacityProfile: OpacityProfile = .uniform,
-        watercolor: WatercolorStyle? = nil
+        watercolor: WatercolorStyle? = nil,
+        minimumThickness: CGFloat = 0
     ) {
         self.tip = tip
         self.thicknessProfile = thicknessProfile
@@ -495,6 +524,7 @@ public struct BrushProfile: Equatable, Hashable, Sendable {
         self.crayon = crayon
         self.opacityProfile = opacityProfile
         self.watercolor = watercolor
+        self.minimumThickness = max(0, minimumThickness)
     }
     
     /// Default brush profile - circular tip with uniform thickness.
@@ -516,7 +546,8 @@ public struct BrushProfile: Equatable, Hashable, Sendable {
         tip: .flat,
         thicknessProfile: .uniform,
         cap: .butt,
-        join: .bevel
+        join: .bevel,
+        minimumThickness: VariableStrokeWidth.defaultMinimumThickness
     )
 
     /// Marker with width that changes along an open stroke.
@@ -532,15 +563,28 @@ public struct BrushProfile: Equatable, Hashable, Sendable {
     /// `.widthStops` replaces this profile, including the noise. The flat tip
     /// stays, and it scales the stop width by stroke direction.
     ///
+    /// `wavelength` is the noise cycle in points, so each glyph contour keeps
+    /// the same spatial frequency instead of packing `frequency` cycles into
+    /// however short that contour is. `maxSlew` limits how fast the noisy
+    /// width, after the flat tip, may change per point. The taper is applied
+    /// after that limit, so the ends can still reach a point. `minimum` and
+    /// `maximum` are clamped to at least 0 and always contain the multiplier.
+    /// Pass `wavelength: nil` and `maxSlew: .infinity` for the earlier
+    /// per-contour noise with no smoothing.
+    ///
     /// - Parameters:
     ///   - variation: Fraction of `strokeWidth` the width may wander, 0...1. Default 0.
-    ///   - minimum: Lower body multiplier. Default derived from `variation`, or the whole span when bounds are set and `variation` is 0.
-    ///   - maximum: Upper multiplier. Default derived from `variation`.
+    ///   - minimum: Lower body multiplier. Default derived from `variation`, or the whole span when bounds are set and `variation` is 0. Clamped to at least 0.
+    ///   - maximum: Upper multiplier. Default derived from `variation`. Never below `minimum`.
     ///   - taperStart: Fraction of the stroke that thins at the start. Default 0.
     ///   - taperEnd: Fraction of the stroke that thins at the end. Default 0.
     ///   - pressure: Pressure multipliers along the stroke. Default empty.
     ///   - seed: Stable noise seed. Default 1.
-    ///   - frequency: Noise cycles along the stroke. Default 3.
+    ///   - frequency: Cycles along one subpath, used when `wavelength` is nil. Default 3.
+    ///   - wavelength: Points per noise cycle. Default `VariableStrokeWidth.defaultWavelength` (240). `nil` uses `frequency`.
+    ///   - maxSlew: Maximum multiplier change per point of arc length. Default `VariableStrokeWidth.defaultMaxSlew` (0.015). `.infinity` disables smoothing.
+    ///   - varianceScale: Fraction of the resolved span to keep. Default `VariableStrokeWidth.markerVarianceScale` (0.05). `1` keeps the full span.
+    ///   - minimumThickness: Painted width floor as a fraction of `strokeWidth`, after the flat tip and the taper. Default `VariableStrokeWidth.defaultMinimumThickness` (0.16). `0` disables the floor.
     public static func marker(
         variation: CGFloat = 0,
         minimum: CGFloat? = nil,
@@ -549,7 +593,11 @@ public struct BrushProfile: Equatable, Hashable, Sendable {
         taperEnd: CGFloat = 0,
         pressure: [CGFloat] = [],
         seed: UInt64 = 1,
-        frequency: CGFloat = 3
+        frequency: CGFloat = 3,
+        wavelength: CGFloat? = VariableStrokeWidth.defaultWavelength,
+        maxSlew: CGFloat = VariableStrokeWidth.defaultMaxSlew,
+        varianceScale: CGFloat = VariableStrokeWidth.markerVarianceScale,
+        minimumThickness: CGFloat = VariableStrokeWidth.defaultMinimumThickness
     ) -> BrushProfile {
         let width = VariableStrokeWidth(
             variation: variation,
@@ -559,14 +607,22 @@ public struct BrushProfile: Equatable, Hashable, Sendable {
             taperEnd: taperEnd,
             pressure: pressure,
             seed: seed,
-            frequency: frequency
-        )
-        guard width.changesWidth else { return .marker }
+            frequency: frequency,
+            wavelength: wavelength,
+            maxSlew: maxSlew
+        ).scaledVariance(varianceScale)
+        let floor = max(0, minimumThickness)
+        guard width.changesWidth else {
+            var even = BrushProfile.marker
+            even.minimumThickness = floor
+            return even
+        }
         return BrushProfile(
             tip: .flat,
             thicknessProfile: .variable(width),
             cap: .butt,
-            join: .bevel
+            join: .bevel,
+            minimumThickness: floor
         )
     }
     
@@ -736,7 +792,8 @@ public struct BrushProfile: Equatable, Hashable, Sendable {
             join: join,
             crayon: crayon,
             opacityProfile: opacityProfile,
-            watercolor: watercolor
+            watercolor: watercolor,
+            minimumThickness: minimumThickness
         )
     }
 }
